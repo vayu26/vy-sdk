@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""vy: a VayuOS board from this computer -- its shell, its log, apps, files (vy --help; kernel/docs/vy_text_shell.md).
+The wire's protocol is vy_boot2's: its host package from $VYB_DIR/host, or from vy_boot2 beside this repository."""
+import os
+import sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+# the SDK has it beside this file
+host = os.path.join(HERE, "host")
+if os.environ.get("VYB_DIR") or not os.path.isdir(os.path.join(host, "vyb")):
+    host = os.path.join(os.environ.get("VYB_DIR") or os.path.join(HERE, "..", "..", "vy_boot2"), "host")
+sys.path[:0] = [HERE, host]
+if sys.argv[1:] in ([], ["-h"], ["--help"], ["help"]):
+    from vyhost import __doc__ as usage
+    sys.stdout.write(usage)
+    sys.exit(0 if sys.argv[1:] else 2)
+if sys.argv[1] in ("setup", "new", "build", "check"):         # an app's project: no board needed
+    from vyhost.project import main
+    sys.exit(main(sys.argv[1], sys.argv[2:]))
+if sys.argv[1] in ("publish", "request"):                     # an app handed in to the store
+    from vyhost.handin import main
+    sys.exit(main(sys.argv[1], sys.argv[2:]))
+if sys.argv[1:2] == ["store"] and sys.argv[2:3] in (["list"], ["search"], ["show"]):      # what the store has: no board needed either
+    from vyhost.market import main
+    sys.exit(main(sys.argv[2:]))
+try:
+    from vyb.channels import Channels  # noqa: F401
+except ImportError as e:
+    sys.exit("vy: no vy_boot2 with channels in %s (VYB_DIR): %s" % (os.path.dirname(os.path.abspath(host)), e))
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--broker"]:
+        from vyhost.broker import main
+        sys.exit(main(sys.argv[2], sys.argv[3], int(sys.argv[4])))
+    from vyhost.cmds import main
+    sys.exit(main(sys.argv[1:]))

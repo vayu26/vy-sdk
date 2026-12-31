@@ -1,0 +1,16 @@
+The VayuOS SDK
+Copyright 2026 The VayuOS Authors
+Licensed under the Apache License, Version 2.0 (LICENSE).
+
+It contains, under their own licences:
+
+Parts of LVGL 9.3.0 (lvgl/vayuos.patch, lvgl/lv_conf.h)
+  Copyright (c) 2025 LVGL Kft. MIT licence: lvgl/LICENCE.txt
+  LVGL itself is not in here: `vy build` fetches it for an app made with it. The patch adds a render mode in which the system
+  draws (src/core/lv_refr.c, src/display/lv_display.h) and changes its allocator's alignment (src/stdlib/builtin/lv_tlsf*).
+  An app made with LVGL contains LVGL, under that licence.
+
+printf 4.0.0 (include/deps/printf)
+  Copyright Marco Paland (info@paland.com), 2014-2019. MIT licence: at the top of printf.c.
+
+The compiler that `vy setup` fetches is wasi-sdk 27.0 (Apache 2.0 with LLVM exceptions); it is not part of this repository.

@@ -1,0 +1,5 @@
+# The app store: where its files are, then its public keys, the one in use and the spare (tools/vy_sign.py pub). What a firmware is built with
+# (CMakeLists.txt: VY_SHOP_URL; cmake/app_sign.cmake: VY_APP_STORE_KEYS) and what `vy store` goes by (market.py).
+https://vayu26.github.io/vy-store
+251cab98d06e05834ec8087c7b6c0f79d9a10bd3f840fd0df883ae8a70ac8bb59266a125be0a3f43075472c70781a28c5499d153a1ee8031f72248beac4fc305
+281780a7734a43d8bf918312aa6eba4b254539271390c253e18e2df11f3d4c1414ca4bfcde929774b72a1b3e597b4c41eae611577ff3724508a0c3f726364d3a

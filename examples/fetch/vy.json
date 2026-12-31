@@ -1,0 +1,8 @@
+{
+  "name": "My address",
+  "package": "com.example.fetch",
+  "version": "1.0.0",
+  "ui": "kit",
+  "icon": { "symbol": "F0AC", "background": "cyan" },
+  "permissions": ["net"]
+}

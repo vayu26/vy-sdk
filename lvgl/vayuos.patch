@@ -1,0 +1,151 @@
+--- a/src/core/lv_refr.c
++++ b/src/core/lv_refr.c
+@@ -373,7 +373,8 @@
+     }
+ 
+     lv_draw_buf_t * buf_act = disp_refr->buf_act;
+-    if(!(buf_act && buf_act->data && buf_act->data_size)) {
++    if(disp_refr->render_mode != LV_DISPLAY_RENDER_MODE_REMOTE &&
++       !(buf_act && buf_act->data && buf_act->data_size)) {
+         LV_LOG_WARN("No draw buffer");
+         LV_PROFILER_REFR_END;
+         return;
+@@ -647,7 +648,8 @@
+             }
+         }
+         else if(disp_refr->render_mode == LV_DISPLAY_RENDER_MODE_FULL ||
+-                disp_refr->render_mode == LV_DISPLAY_RENDER_MODE_DIRECT) {
++                disp_refr->render_mode == LV_DISPLAY_RENDER_MODE_DIRECT ||
++                disp_refr->render_mode == LV_DISPLAY_RENDER_MODE_REMOTE) {
+             disp_refr->last_part = 1;
+             refr_area(&disp_refr->inv_areas[i], 0);
+             draw_buf_flush(disp_refr);
+@@ -683,12 +685,20 @@
+ {
+     LV_PROFILER_REFR_BEGIN;
+     lv_layer_t * layer = disp_refr->layer_head;
+-    layer->draw_buf = disp_refr->buf_act;
++    layer->draw_buf = (disp_refr->render_mode == LV_DISPLAY_RENDER_MODE_REMOTE)
++                      ? NULL : disp_refr->buf_act;
+     layer->_clip_area = *area_p;
+     layer->phy_clip_area = *area_p;
+     layer->partial_y_offset = y_offset;
+ 
+-    if(disp_refr->render_mode == LV_DISPLAY_RENDER_MODE_PARTIAL) {
++    if(disp_refr->render_mode == LV_DISPLAY_RENDER_MODE_REMOTE) {
++        /*VayuOS REMOTE: full-screen buf_area, no buffer reshape. */
++        layer->buf_area.x1 = 0;
++        layer->buf_area.y1 = 0;
++        layer->buf_area.x2 = lv_display_get_horizontal_resolution(disp_refr) - 1;
++        layer->buf_area.y2 = lv_display_get_vertical_resolution(disp_refr) - 1;
++    }
++    else if(disp_refr->render_mode == LV_DISPLAY_RENDER_MODE_PARTIAL) {
+         /*In partial mode render this area to the buffer*/
+         layer->buf_area = *area_p;
+         layer_reshape_draw_buf(layer, LV_STRIDE_AUTO);
+@@ -718,7 +728,9 @@
+          * and set the tile count and tile height accordingly.
+          */
+         uint32_t max_tile_cnt = disp_refr->tile_cnt;
+-        uint32_t total_buf_size = layer->draw_buf->data_size;
++        uint32_t total_buf_size = layer->draw_buf
++            ? layer->draw_buf->data_size
++            : (uint32_t)(lv_area_get_size(area_p) * lv_color_format_get_size(layer->color_format));
+         uint32_t ideal_tile_size = total_buf_size / max_tile_cnt;
+         uint32_t area_buf_size = lv_area_get_size(area_p) * lv_color_format_get_size(layer->color_format);
+ 
+@@ -857,7 +869,7 @@
+     if(lv_color_format_has_alpha(disp_refr->color_format)) {
+         lv_area_t clear_area = layer->_clip_area;
+         lv_area_move(&clear_area, -layer->buf_area.x1, -layer->buf_area.y1);
+-        lv_draw_buf_clear(layer->draw_buf, &clear_area);
++        if(layer->draw_buf) lv_draw_buf_clear(layer->draw_buf, &clear_area);
+     }
+ 
+     lv_obj_t * top_act_scr = NULL;
+@@ -1307,6 +1319,10 @@
+         return 0;
+     }
+ 
++    if(disp->render_mode == LV_DISPLAY_RENDER_MODE_REMOTE || disp->buf_act == NULL) {
++        /*VayuOS REMOTE: no buffer-driven tiling; render the full area. */
++        return area_h;
++    }
+     int32_t max_row = (uint32_t)(disp->buf_act->data_size - overhead) / stride;
+ 
+     if(max_row > area_h) max_row = area_h;
+@@ -1370,7 +1386,8 @@
+     bool flushing_last = disp->flushing_last;
+ 
+     if(disp->flush_cb) {
+-        call_flush_cb(disp, &disp->refreshed_area, layer->draw_buf->data);
++        call_flush_cb(disp, &disp->refreshed_area,
++                      layer->draw_buf ? layer->draw_buf->data : NULL);
+     }
+     /*If there are 2 buffers swap them. With direct mode swap only on the last area*/
+     if(lv_display_is_double_buffered(disp) && (disp->render_mode != LV_DISPLAY_RENDER_MODE_DIRECT || flushing_last)) {
+--- a/src/display/lv_display.h
++++ b/src/display/lv_display.h
+@@ -57,6 +57,13 @@
+      * With 2 buffers in flush_cb only an address change is required.
+      */
+     LV_DISPLAY_RENDER_MODE_FULL,
++
++    /**
++     * VayuOS REMOTE rendering: draw tasks ship to the host as an IR
++     * stream (VY_SC_GUI_LVGL_FLUSH). No host buffer is required —
++     * lv_refr's buffer-touching paths are gated on this mode.
++     */
++    LV_DISPLAY_RENDER_MODE_REMOTE,
+ } lv_display_render_mode_t;
+ 
+ typedef enum {
+--- a/src/stdlib/builtin/lv_tlsf.c
++++ b/src/stdlib/builtin/lv_tlsf.c
+@@ -1,5 +1,5 @@
+ #include "../../lv_conf_internal.h"
+-#if LV_USE_STDLIB_MALLOC == LV_STDLIB_BUILTIN
++/* vy_os: gate removed so CUSTOM stdlib can still use lv_tlsf. */
+ 
+ #include "lv_tlsf_private.h"
+ #include "../../stdlib/lv_string.h"
+@@ -1242,4 +1242,4 @@
+     return p;
+ }
+ 
+-#endif /*LV_STDLIB_BUILTIN*/
++/* vy_os: matching #endif for LV_STDLIB_BUILTIN gate removed. */
+--- a/src/stdlib/builtin/lv_tlsf.h
++++ b/src/stdlib/builtin/lv_tlsf.h
+@@ -1,5 +1,5 @@
+ #include "../../lv_conf_internal.h"
+-#if LV_USE_STDLIB_MALLOC == LV_STDLIB_BUILTIN
++/* vy_os: gate removed so CUSTOM stdlib can still use lv_tlsf. */
+ 
+ #ifndef LV_TLSF_H
+ #define LV_TLSF_H
+@@ -93,4 +93,4 @@
+ 
+ #endif /*LV_TLSF_H*/
+ 
+-#endif /*LV_STDLIB_BUILTIN*/
++/* vy_os: matching #endif for LV_STDLIB_BUILTIN gate removed. */
+--- a/src/stdlib/builtin/lv_tlsf_private.h
++++ b/src/stdlib/builtin/lv_tlsf_private.h
+@@ -6,7 +6,7 @@
+ #ifndef LV_TLSF_PRIVATE_H
+ #define LV_TLSF_PRIVATE_H
+ 
+-#if LV_USE_STDLIB_MALLOC == LV_STDLIB_BUILTIN
++/* vy_os: gate removed so CUSTOM stdlib can still use lv_tlsf. */
+ 
+ #ifdef __cplusplus
+ extern "C" {
+@@ -49,6 +49,6 @@
+ } /*extern "C"*/
+ #endif
+ 
+-#endif /*LV_USE_STDLIB_MALLOC == LV_STDLIB_BUILTIN*/
++/* vy_os: matching #endif for LV_STDLIB_BUILTIN gate removed. */
+ 
+ #endif /*LV_TLSF_PRIVATE_H*/

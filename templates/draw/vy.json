@@ -1,0 +1,8 @@
+{
+  "name": "@NAME@",
+  "package": "@PACKAGE@",
+  "version": "1.0.0",
+  "ui": "draw",
+  "icon": { "symbol": "F0EB", "background": "purple" },
+  "permissions": []
+}

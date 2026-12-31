@@ -1,0 +1,8 @@
+{
+  "name": "Level",
+  "package": "com.example.level",
+  "version": "1.0.0",
+  "ui": "draw",
+  "icon": { "symbol": "F05B", "background": "green" },
+  "permissions": ["sensors"]
+}
