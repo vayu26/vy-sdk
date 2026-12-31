@@ -42,7 +42,7 @@ typedef int16_t (*vyr_lens_fn)(void* ud, int16_t y0, int16_t y1);
 typedef void (*vyr_thumb_place_fn)(void* ud, int16_t vx, int16_t vy, int16_t vw, int16_t vh, int16_t pos, int16_t len,
                                    int16_t* x, int16_t* y, int16_t* w, int16_t* h);
 #ifndef VYR_LENS_ROWS
-#define VYR_LENS_ROWS 64   /* rows of one scroll view the lens sizes (the rest stay as built) */
+#define VYR_LENS_ROWS 64   /* rows of one scroll view on show at once that the lens sizes, twice over: those of a frame come while the last one's go */
 #endif
 #endif
 
@@ -1635,7 +1635,8 @@ typedef struct {
 #if VYR_LENS
   vyr_thumb_place_fn thumb_fn;   /* the owner places the thumb (NULL: the bar in its track) */
   void*    thumb_ud;
-  vyr_handle_t lens_h[VYR_LENS_ROWS];   /* the rows vyr_scroll_lens sizes */
+  vyr_handle_t lens_h[VYR_LENS_ROWS];   /* the rows vyr_scroll_lens has sized: those on show, and those just gone */
+  int16_t  lens_w[VYR_LENS_ROWS];       /* ... and the width each was built with */
   uint8_t  lens_n;
 #endif
 } vyr_scroll_t;
@@ -1887,14 +1888,15 @@ static int16_t vyr__lens_need(const vyr_ctx_t* c, const vyr_node_t* n, int16_t m
  * wider than min_w where the shape is wider, narrower where the shape is
  * narrower -- as far as the row's content lets it (vyr__lens_need: a row that
  * cannot be narrowed keeps min_w there and the shape cuts its ends, as the
- * view's edge cuts its foot), never under floor_w. A row out of view is min_w
- * wide. Only the row's width and a non-flow shift (offset_x) change, and no
+ * view's edge cuts its foot), never under floor_w. A row out of view is as it
+ * was built. Only the row's width and a non-flow shift (offset_x) change, and no
  * row's height follows from either -- a line of text is never re-wrapped:
  * nothing moves up or down under a finger as the view scrolls. A line of
  * text, and anything narrower than the content, keeps its width and only
  * moves in with the shape's edge where the shape is narrower. The rows
- * it has taken over are remembered (lens_h: a row is known by its handle, not
- * by its width, which this changes). Call after the solve, every frame the
+ * it has taken over are remembered while they are on show (lens_h: a row is
+ * known by its handle, not by its width, which this changes), so a list may
+ * have any number of them. Call after the solve, every frame the
  * view may have moved; true when a row's layout changed (solve again before
  * drawing). */
 static bool vyr_scroll_lens(vyr_scroll_t* s, vyr_lens_fn fn, void* ud, int16_t min_w, int16_t floor_w) {
@@ -1906,36 +1908,44 @@ static bool vyr_scroll_lens(vyr_scroll_t* s, vyr_lens_fn fn, void* ud, int16_t m
   bool changed = false;
   const int16_t v0 = vp->y, v1 = (int16_t)(vp->y + vp->h - 1);
   vyr_handle_t keep[VYR_LENS_ROWS];
+  int16_t keep_w[VYR_LENS_ROWS];
   uint8_t nkeep = 0;
   for (vyr_id_t id = ct->first_child; id != VYR_NONE && id < c->cap; ) {
     const vyr_node_t* n = &c->pool[id];
     const vyr_id_t next = n->next_sibling;
     const vyr_handle_t h = { id, n->generation };
     if (n->flags.hidden || n->flags.floating || n->h <= 0) { id = next; continue; }
-    bool row = false;
-    for (uint8_t q = 0; q < s->lens_n && !row; q++) row = s->lens_h[q].id == id && s->lens_h[q].generation == n->generation;
-    if (!row && n->text == VYR_NONE && n->layout.offset_x == 0 && n->w >= min_w - 1)
-      row = nkeep < VYR_LENS_ROWS;   /* a box that spans the content: a row from now on */
+    uint8_t q = 0;
+    while (q < s->lens_n && !(s->lens_h[q].id == id && s->lens_h[q].generation == n->generation)) q++;
+    const bool known = q < s->lens_n;
+    const int16_t built = known ? s->lens_w[q] : n->layout.width;
+    const bool row = known || (n->text == VYR_NONE && n->layout.offset_x == 0 && n->w >= min_w - 1);   /* a box that spans the content */
     int16_t y0 = n->y, y1 = (int16_t)(n->y + n->h - 1);
     if (y0 < v0) y0 = v0;
     if (y1 > v1) y1 = v1;
     const bool shown = y1 >= y0;
     const int16_t fw = shown ? fn(ud, y0, y1) : min_w;   /* what the shape allows here */
     if (row) {
-      if (nkeep < VYR_LENS_ROWS) keep[nkeep++] = h;
-      int16_t w = fw;
-      if (w < min_w) {   /* narrower: only as far as its content lets it */
-        const int16_t need = vyr__lens_need(c, n, min_w);
-        if (w < need) w = need;
+      const bool room = nkeep < VYR_LENS_ROWS;
+      const bool solved = n->w >= min_w - 1;           /* (out of view: laid out as built again, so it can be forgotten) */
+      int16_t w = built, ox = 0;
+      if (shown && room) {
+        w = fw;
+        if (w < min_w) {   /* narrower: only as far as its content lets it */
+          const int16_t need = vyr__lens_need(c, n, min_w);
+          if (w < need) w = need;
+        }
+        if (w < floor_w) w = floor_w;
+        ox = (int16_t)((min_w - w) / 2);                /* centred on the content: left of it when wider */
       }
-      if (w < floor_w) w = floor_w;
-      const int16_t ox = (int16_t)((min_w - w) / 2);   /* centred on the content: left of it when wider */
-      if (n->layout.width != w || n->layout.offset_x != ox) {
+      const bool moved = n->layout.width != w || n->layout.offset_x != ox;
+      if (moved) {
         vyr_layout_t l = n->layout;
         l.width = w; l.offset_x = ox;
         vyr_set_layout(h, l);
         changed = true;
       }
+      if (room && (shown || (known && (moved || !solved)))) { keep[nkeep] = h; keep_w[nkeep++] = built; }
     } else {
       /* Narrower than the content: its width is its own, but where the shape
        * is narrower than the content it moves in with the shape's edge. */
@@ -1955,6 +1965,7 @@ static bool vyr_scroll_lens(vyr_scroll_t* s, vyr_lens_fn fn, void* ud, int16_t m
     id = next;
   }
   memcpy(s->lens_h, keep, sizeof(vyr_handle_t) * nkeep);
+  memcpy(s->lens_w, keep_w, sizeof(int16_t) * nkeep);
   s->lens_n = nkeep;
   return changed;
 }
