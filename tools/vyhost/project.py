@@ -28,6 +28,8 @@ import wasm_stack  # noqa: E402
 import wasm_strip_unused as W  # noqa: E402
 
 UI = ("kit", "vyr", "lvgl", "draw", "none")
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "icons.txt"), encoding="ascii") as _f:
+    ICONS = {int(x[0], 16) for x in (y.split("#")[0].split() for y in _f) if x}      # the signs in the devices' font
 TYPES = {"app": "GUI", "keyboard": "IME", "service": "SERVICE", "command": "HEADLESS"}
 PERMISSIONS = {"net": "NET", "audio": "AUDIO", "fs": "FS", "sensors": "SENSORS", "location": "LOCATION", "power": "POWER",
                "mic": "MIC", "alarm": "ALARM", "fs_read": "FS_READ", "fs_card": "FS_CARD", "bt": "BT"}
@@ -240,6 +242,8 @@ def build(where: str = ".", say=print) -> str:
     with open(tmp, "wb") as f:
         f.write(b)
     os.replace(tmp, out)
+    if p.icon >= 0xE000 and p.icon not in ICONS:
+        say("  note: devices have no sign %04X: they show the name's first letter (docs/icons.md: those there are)" % p.icon)
     say("%s %s: %s, %s of memory and its stack%s" % (p.name, a.version_text, size(len(b)), size(m.data_end), "" if key else "; not signed"))
     if not key:
         say('  `vy setup --publisher "Your name"` makes the key that signs it: a signed app can only be replaced by you')

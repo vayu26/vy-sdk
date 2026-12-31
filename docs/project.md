@@ -20,7 +20,7 @@
 | `ui` | `kit` (when nothing is said), `vyr`, `lvgl`, `draw`, `none` |
 | `type` | `app` (when nothing is said), `keyboard`, `service`, `command` |
 | `permissions` | see below |
-| `icon` | `symbol`: the code of a sign of FontAwesome 5 Free, solid. `color`, `background`: red orange amber green teal cyan blue indigo purple pink brown grey slate black white. Without an icon: the name's first letter |
+| `icon` | `symbol`: the code of one of [the signs devices have](icons.md). `color`, `background`: red orange amber green teal cyan blue indigo purple pink brown grey slate black white. Without an icon: the name's first letter |
 | `sources` | the `.c` files; `["main.c"]` when nothing is said |
 | `include` | directories for `#include` |
 | `defines` | `{ "LEVELS": 12, "TITLE": "Night" }`: as if `#define`d in every file |

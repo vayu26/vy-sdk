@@ -10,7 +10,7 @@ chip, its display's size or its shape, and it can reach nothing on the device th
 ./vy install hello                     # onto the board on this computer's USB port
 ```
 
-Start with **[the guide](docs/guide.md)**. Then: [every setting of `vy.json`](docs/project.md) ·
+Start with **[the guide](docs/guide.md)**. Then: [every setting of `vy.json`](docs/project.md) · [signs for the tile](docs/icons.md) ·
 [the widget kit](docs/kit.md) · [LVGL](docs/lvgl.md) · [drawing by hand](docs/draw.md) · [vyr by itself](docs/vyr.md) ·
 [commands of the device's shell](docs/command.md) · [every call there is](docs/reference.md) ·
 [into the store](docs/publish.md) · [what we promise](docs/promise.md).
